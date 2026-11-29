@@ -20,7 +20,7 @@ A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies 
 | `bin/install`      | `composer install`, starts the Docker Compose services, runs the Doctrine migrations, loads the fixtures on a fresh database, starts the Symfony server |
 | `bin/start`        | Starts the Docker Compose services and the Symfony server                                                                                                |
 | `bin/stop`         | Stops the Symfony server and the Docker Compose services                                                                                                 |
-| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries |
+| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt` |
 | `bin/functions.sh` | Helpers used by the scripts above                                                                                                                        |
 
 Each step is skipped when the project doesn't use it (no `compose.yaml`, no Doctrine migrations, no fixtures).
@@ -36,9 +36,19 @@ PHP_BIN=/opt/plesk/php/8.5/bin/php
 COMPOSER_BIN=/usr/lib/plesk-9.0/composer.phar
 ```
 
+A deploy without a `.git` folder, e.g. by the Plesk Git extension, can't tell which commit it runs.
+Set `DEPLOY_GIT_DIR` to the Git repository the code comes from, and `bin/deploy` writes the commit of its `HEAD` to `sha.txt` in the project folder.
+For the Plesk Git extension, this is the bare repository of the site:
+
+```shell
+DEPLOY_GIT_DIR="$HOME/git/<project>.git"
+```
+
+If the repository can't be read, the deploy shows a warning and goes on. Add `sha.txt` to the project's `.gitignore`.
+
 ### Requirements
 
-The local scripts need the [Symfony CLI](https://symfony.com/download), and Docker with Compose v2 (`docker compose`) if the project has a Compose file. `bin/deploy` only needs PHP and Composer.
+The local scripts need the [Symfony CLI](https://symfony.com/download), and Docker with Compose v2 (`docker compose`) if the project has a Compose file. `bin/deploy` only needs PHP and Composer, and Git for `DEPLOY_GIT_DIR`.
 
 ### Installing the scripts
 

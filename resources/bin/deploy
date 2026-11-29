@@ -11,6 +11,11 @@
 # or set them as environment variables. (Don't use COMPOSER for this: Composer reads that
 # variable as the name of the composer.json file.)
 #
+# A deploy without a .git folder, e.g. by the Plesk Git extension, can't tell which commit it
+# runs. Set DEPLOY_GIT_DIR in bin/deploy.env to the Git repository the code comes from, and the
+# script writes the commit of its HEAD to sha.txt:
+#   DEPLOY_GIT_DIR="$HOME/git/<project>.git"
+#
 # License: WTFPL
 # Author: Nikolai Plath
 #
@@ -47,6 +52,17 @@ function hasConsoleCommand {
 
 echo ">>>============================================================================="
 date
+
+if [ -n "$DEPLOY_GIT_DIR" ]; then
+  echo "**** Writing sha.txt ..."
+  if sha=$(git --git-dir="$DEPLOY_GIT_DIR" rev-parse HEAD 2>&1); then
+    echo "$sha" > sha.txt
+    echo "$sha"
+  else
+    # Not a reason to stop the deploy: only the version display is missing.
+    echo "⚠ WARNING: Could not read the commit from $DEPLOY_GIT_DIR: $sha"
+  fi
+fi
 
 echo "**** Installing composer dependencies ..."
 "$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader || exit 1
