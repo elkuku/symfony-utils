@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Elkuku\SymfonyUtils\Test;
 
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Routing\DelegatingLoader;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\Routing\Route;
 
 /**
@@ -38,11 +38,12 @@ abstract class ControllerBaseTest extends WebTestCase
 
     protected function runTests(KernelBrowser $client): void
     {
-        /**
-         * @var DelegatingLoader $routeLoader
-         */
         $routeLoader = static::bootKernel()->getContainer()
             ->get('routing.loader');
+
+        if (!$routeLoader instanceof LoaderInterface) {
+            throw new \UnexpectedValueException('The "routing.loader" service is not a route loader.');
+        }
 
         if (!$this->controllerRoot) {
             throw new \UnexpectedValueException('Please set a controllerRoot directory!');
