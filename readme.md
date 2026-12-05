@@ -7,7 +7,7 @@
 - **`ControllerBaseTest`**: a smoke test that requests every route of your controllers and checks the status codes.
   Needs `symfony/framework-bundle` and `symfony/browser-kit`.
 
-The package itself only requires PHP. The packages the two classes need are suggested, not required,
+The package itself only requires PHP 8.5. The packages the two classes need are suggested, not required,
 so a project that only wants the scripts doesn't get Doctrine installed.
 
 ## Dev environment scripts
@@ -83,4 +83,4 @@ composer check   # PHPStan, PHP CS Fixer, PHPUnit
 shellcheck -x -P SCRIPTDIR resources/bin/*
 ```
 
-CI runs these on every push and pull request, and lints `src/` with PHP 8.1, the lowest supported version.
+CI runs these on every push and pull request.

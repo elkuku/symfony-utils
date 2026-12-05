@@ -83,9 +83,9 @@ class UserAdminBaseCommandTest extends TestCase
 
     public function testReadUsers(): void
     {
-        $alice = (new TestUser())->setIdentifier('alice')->setGitHubId(42);
+        $alice = new TestUser()->setIdentifier('alice')->setGitHubId(42);
         $alice->id = 1;
-        $bob = (new TestUser())->setIdentifier('bob')->setRole(TestRole::ADMIN);
+        $bob = new TestUser()->setIdentifier('bob')->setRole(TestRole::ADMIN);
         $bob->id = 2;
 
         $repository = $this->createStub(ServiceEntityRepository::class);
@@ -103,7 +103,7 @@ class UserAdminBaseCommandTest extends TestCase
 
     public function testUpdateUser(): void
     {
-        $user = (new TestUser())->setIdentifier('alice');
+        $user = new TestUser()->setIdentifier('alice');
 
         $repository = $this->createMock(ServiceEntityRepository::class);
         $repository->expects(self::once())->method('findOneBy')->with(['id' => '7'])->willReturn($user);
@@ -122,7 +122,7 @@ class UserAdminBaseCommandTest extends TestCase
 
     public function testDeleteUser(): void
     {
-        $user = (new TestUser())->setIdentifier('alice');
+        $user = new TestUser()->setIdentifier('alice');
 
         $repository = $this->createStub(ServiceEntityRepository::class);
         $repository->method('findOneBy')->willReturn($user);

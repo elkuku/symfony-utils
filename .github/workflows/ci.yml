@@ -45,24 +45,6 @@ jobs:
             - name: PHPUnit
               run: vendor/bin/phpunit
 
-    lowest-php:
-        # The package supports PHP 8.1; the dev tools need a newer PHP, so only lint here.
-        name: PHP 8.1 syntax
-        runs-on: ubuntu-latest
-
-        steps:
-            - name: Checkout
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-            - name: Setup PHP
-              uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-              with:
-                  php-version: '8.1'
-                  coverage: none
-
-            - name: Lint src/
-              run: find src -name '*.php' -print0 | xargs -0 -n1 php -l
-
     shellcheck:
         name: ShellCheck
         runs-on: ubuntu-latest

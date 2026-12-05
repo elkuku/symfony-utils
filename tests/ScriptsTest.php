@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
  */
 class ScriptsTest extends TestCase
 {
-    private const BIN_DIR = __DIR__.'/../resources/bin';
+    private const string BIN_DIR = __DIR__.'/../resources/bin';
 
     /** @var list<string> */
     private array $tempDirs = [];

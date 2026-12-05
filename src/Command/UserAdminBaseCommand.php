@@ -30,11 +30,11 @@ use Symfony\Component\Security\Core\User\UserInterface;
 )]
 abstract class UserAdminBaseCommand extends Command
 {
-    private const EXIT = 'Exit';
-    private const CREATE = 'Create User';
-    private const READ = 'Read Users';
-    private const UPDATE = 'Update User';
-    private const DELETE = 'Delete User';
+    private const string EXIT = 'Exit';
+    private const string CREATE = 'Create User';
+    private const string READ = 'Read Users';
+    private const string UPDATE = 'Update User';
+    private const string DELETE = 'Delete User';
 
     private SymfonyStyle $io;
 
@@ -90,11 +90,11 @@ abstract class UserAdminBaseCommand extends Command
     private function showMenu(): bool
     {
         $answer = $this->ask(
-            (new ChoiceQuestion(
+            new ChoiceQuestion(
                 'Please select an option',
                 [self::EXIT, self::CREATE, self::READ, self::UPDATE, self::DELETE],
                 0
-            ))->setErrorMessage('Choice %s is invalid.')
+            )->setErrorMessage('Choice %s is invalid.')
         );
 
         try {
@@ -216,7 +216,7 @@ abstract class UserAdminBaseCommand extends Command
         $defaultRole = $default[0] ?? $choices[0];
 
         return $this->ask(
-            (new ChoiceQuestion('User role', $choices, $defaultRole))
+            new ChoiceQuestion('User role', $choices, $defaultRole)
                 ->setErrorMessage('Choice %s is invalid.')
         );
     }

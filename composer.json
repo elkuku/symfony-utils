@@ -20,7 +20,7 @@
         }
     },
     "require": {
-        "php": ">=8.1"
+        "php": ">=8.5"
     },
     "suggest": {
         "symfony/console": "For UserAdminBaseCommand",
