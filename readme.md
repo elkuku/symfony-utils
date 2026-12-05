@@ -1,6 +1,7 @@
 # Symfony Utilities
 
 - **Dev environment scripts** for `bin/`, installed by a Flex recipe (see below).
+- **Maintenance mode**: a static 503 page during deploys or on demand, with an IP allowlist (see below).
 - **`UserAdminBaseCommand`**: an interactive `user-admin` console command. Extend it and implement `getRoles()` and `setRole()`.
   If your user entity has more required fields, override `fillNewUser()` to ask for them when a user is created.
   Needs `symfony/console`, `symfony/security-core`, `doctrine/orm` and `doctrine/doctrine-bundle`.
@@ -20,7 +21,9 @@ A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies 
 | `bin/install`      | `composer install`, starts the Docker Compose services, runs the Doctrine migrations, loads the fixtures on a fresh database, starts the Symfony server |
 | `bin/start`        | Starts the Docker Compose services and the Symfony server                                                                                                |
 | `bin/stop`         | Stops the Symfony server and the Docker Compose services                                                                                                 |
-| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.post` if present |
+| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.post` if present. Shows the maintenance page meanwhile |
+| `bin/maintenance`  | Turns maintenance mode on (optionally for everyone except some IP addresses) or off, or shows its status                                                |
+| `bin/maintenance.php` | The maintenance check for `public/index.php`                                                                                                          |
 | `bin/functions.sh` | Helpers used by the scripts above                                                                                                                        |
 
 Each step is skipped when the project doesn't use it (no `compose.yaml`, no Doctrine migrations, no fixtures).
@@ -52,7 +55,7 @@ For steps of your own, add executable scripts to your project's `bin/` folder. T
 
 | Script            | Runs                                                                      |
 |-------------------|---------------------------------------------------------------------------|
-| `bin/deploy.pre`  | before `composer install`, e.g. to turn on a maintenance page             |
+| `bin/deploy.pre`  | before `composer install`, e.g. to back up the database                   |
 | `bin/deploy.post` | after the Doctrine migrations, e.g. to restart workers or warm up caches  |
 
 They run in the project folder, with `APP_ENV=prod` and the `PHP_BIN` and `COMPOSER_BIN` from `bin/deploy.env` set, so a hook can call the console with `"$PHP_BIN" bin/console`.
@@ -63,6 +66,45 @@ If a hook fails, or is not executable, the deploy stops with an error.
 # bin/deploy.post
 "$PHP_BIN" bin/console messenger:stop-workers
 ```
+
+### Maintenance mode
+
+While `var/maintenance.lock` exists, every request gets status 503 and a static maintenance page.
+To turn it on, require `bin/maintenance.php` at the top of `public/index.php`, before the autoloader:
+
+```php
+<?php
+
+use App\Kernel;
+
+require dirname(__DIR__).'/bin/maintenance.php';
+
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
+```
+
+The check runs before the autoloader, so the page also shows while `bin/deploy` replaces `vendor/`.
+It serves `templates/maintenance.html` if the project has one, otherwise a built-in page.
+Keep that page self-contained (inline CSS, no files from `public/assets/`): the assets can change during a deploy.
+
+**During deploys.** If `public/index.php` requires `bin/maintenance.php`, `bin/deploy` turns maintenance mode on before
+`bin/deploy.pre` and turns it off after `bin/deploy.post`, but only if `bin/console about` works.
+If a step fails, the site stays in maintenance mode; fix the problem and run `bin/deploy` again.
+
+**On demand.** Turn it on for a manual change, and let your own IP addresses through to check the site:
+
+```shell
+bin/maintenance on 203.0.113.7 192.168.0.0/16 2001:db8::/32
+bin/maintenance status
+bin/maintenance off
+```
+
+The arguments are IPv4 or IPv6 addresses, or CIDR ranges. A new `on` replaces the allowed addresses of the last one.
+While maintenance mode is on from `bin/maintenance`, `bin/deploy` leaves it on; turn it off yourself afterwards.
+During a deploy, nobody is let through: the application may be half installed.
+
+Only the `REMOTE_ADDR` of the request is compared. `X-Forwarded-For` is ignored, because any client can set it.
+Behind a reverse proxy, `REMOTE_ADDR` must already hold the client address (e.g. Apache's `mod_remoteip`, which Plesk sets up),
+otherwise allow the proxy's address, which lets everyone through.
 
 ### Requirements
 

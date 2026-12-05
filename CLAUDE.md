@@ -26,6 +26,9 @@ shellcheck -x -P SCRIPTDIR resources/bin/*      # lint the shell scripts
 - A Flex recipe in the separate repo [elkuku/recipes](https://github.com/elkuku/recipes) copies every file
   in `resources/bin/` into the project's `bin/`. Adding, renaming or removing a script needs a matching
   change in that recipe, and in `tests/ScriptsTest.php` (it checks the exact file list and the executable bits).
-- `functions.sh` is sourced, not executed: it must not be executable. The other scripts must be.
+- `functions.sh` is sourced and `maintenance.php` is required by the project's `public/index.php`: they must not
+  be executable. The other scripts must be.
+- `maintenance`, `maintenance.php` and the maintenance steps of `deploy` must work without `vendor/` (it is replaced
+  during a deploy): plain shell, and plain PHP without Composer packages.
 - Each step must be skipped when the project doesn't use it (no Compose file, no migrations, no fixtures).
 - Document script behaviour changes in `readme.md`.

@@ -5,3 +5,4 @@ parameters:
     paths:
         - src/
         - tests/
+        - resources/bin/maintenance.php

@@ -12,10 +12,7 @@ use PHPUnit\Framework\TestCase;
  */
 class ScriptsTest extends TestCase
 {
-    private const string BIN_DIR = __DIR__.'/../resources/bin';
-
-    /** @var list<string> */
-    private array $tempDirs = [];
+    use ScriptProjectTrait;
 
     /**
      * @return array<string, array{string, bool}>
@@ -27,7 +24,9 @@ class ScriptsTest extends TestCase
             'start' => ['start', true],
             'stop' => ['stop', true],
             'deploy' => ['deploy', true],
+            'maintenance' => ['maintenance', true],
             'functions.sh' => ['functions.sh', false],
+            'maintenance.php' => ['maintenance.php', false],
         ];
     }
 
@@ -49,7 +48,8 @@ class ScriptsTest extends TestCase
     #[DataProvider('scriptNames')]
     public function testSyntax(string $script): void
     {
-        \exec('bash -n '.\escapeshellarg(self::BIN_DIR.'/'.$script).' 2>&1', $output, $exitCode);
+        $lint = \str_ends_with($script, '.php') ? \escapeshellarg(\PHP_BINARY).' -l ' : 'bash -n ';
+        \exec($lint.\escapeshellarg(self::BIN_DIR.'/'.$script).' 2>&1', $output, $exitCode);
 
         self::assertSame(0, $exitCode, \implode("\n", $output));
     }
@@ -156,44 +156,5 @@ class ScriptsTest extends TestCase
         $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
 
         self::assertStringContainsString('ERROR: bin/deploy.pre is not executable.', $output);
-    }
-
-    private function createHook(string $project, string $name, string $command): void
-    {
-        $hook = $project.'/bin/deploy.'.$name;
-        \file_put_contents($hook, "#!/bin/bash\n".$command."\n");
-        \chmod($hook, 0o755);
-    }
-
-    /**
-     * A project folder with bin/deploy, where "true" stands in for PHP and Composer.
-     */
-    private function createDeployProject(): string
-    {
-        $project = \sys_get_temp_dir().'/symfony-utils-deploy-'.\bin2hex(\random_bytes(4));
-        \mkdir($project.'/bin', 0o777, true);
-        \mkdir($project.'/work');
-        \copy(self::BIN_DIR.'/deploy', $project.'/bin/deploy');
-        \chmod($project.'/bin/deploy', 0o755);
-        \file_put_contents($project.'/bin/deploy.env', "PHP_BIN=true\nCOMPOSER_BIN=true\n");
-        $this->tempDirs[] = $project;
-
-        return $project;
-    }
-
-    private function runCommand(string $command, int $expectedExitCode = 0): string
-    {
-        \exec($command.' 2>&1', $output, $exitCode);
-        $text = \implode("\n", $output);
-        self::assertSame($expectedExitCode, $exitCode, $command."\n".$text);
-
-        return $text;
-    }
-
-    protected function tearDown(): void
-    {
-        foreach ($this->tempDirs as $dir) {
-            \exec('rm -rf '.\escapeshellarg($dir));
-        }
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 $finder = (new PhpCsFixer\Finder())
     ->in(__DIR__.'/src')
     ->in(__DIR__.'/tests')
+    ->append([__DIR__.'/resources/bin/maintenance.php'])
 ;
 
 return (new PhpCsFixer\Config())
