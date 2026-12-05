@@ -135,6 +135,23 @@ composer recipes:install elkuku/symfony-utils
 
 Flex asks before overwriting scripts that already exist in `bin/`; add `--force` to replace them.
 
+### Updating the scripts
+
+After updating the package, copy its new and changed scripts into `bin/`:
+
+```shell
+composer update elkuku/symfony-utils
+composer recipes:install elkuku/symfony-utils --force --reset
+```
+
+Both options are needed. The recipe only says "copy `resources/bin/`" and rarely changes, so Flex sees it as already
+installed and skips it, even with `--force`, while still printing "Files have been reset". `--reset` makes Flex run the
+recipe again, and `--force` lets it overwrite the existing scripts. `composer recipes:update` doesn't help for the same reason.
+
+This overwrites every script that comes from this package, so don't edit them in your project. Your own files
+(`bin/deploy.env`, `bin/deploy.pre`, `bin/deploy.post`, `templates/maintenance.html`) are left alone.
+Check the result with `git diff` and `git status`; a script removed from the package stays in `bin/` until you delete it.
+
 ## Development
 
 ```shell
