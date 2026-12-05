@@ -104,6 +104,67 @@ class ScriptsTest extends TestCase
         self::assertStringContainsString('<<<===', $output);
     }
 
+    public function testDeployRunsThePreAndPostHooksInOrder(): void
+    {
+        $project = $this->createDeployProject();
+        $this->createHook($project, 'pre', 'echo "pre $APP_ENV $PHP_BIN $COMPOSER_BIN" >> hooks.log');
+        $this->createHook($project, 'post', 'echo "post $APP_ENV" >> hooks.log');
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+
+        self::assertStringEqualsFile($project.'/hooks.log', "pre prod true true\npost prod\n", $output);
+        self::assertLessThan(
+            \strpos($output, 'Installing composer dependencies'),
+            \strpos($output, 'Running bin/deploy.pre'),
+        );
+        self::assertGreaterThan(
+            \strpos($output, 'Executing db migrations'),
+            \strpos($output, 'Running bin/deploy.post'),
+        );
+    }
+
+    public function testDeployStopsWhenThePreHookFails(): void
+    {
+        $project = $this->createDeployProject();
+        $this->createHook($project, 'pre', 'exit 3');
+        $this->createHook($project, 'post', 'touch post-ran');
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
+
+        self::assertStringContainsString('ERROR: bin/deploy.pre failed.', $output);
+        self::assertStringNotContainsString('Installing composer dependencies', $output);
+        self::assertFileDoesNotExist($project.'/post-ran');
+    }
+
+    public function testDeployFailsWhenThePostHookFails(): void
+    {
+        $project = $this->createDeployProject();
+        $this->createHook($project, 'post', 'exit 3');
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
+
+        self::assertStringContainsString('ERROR: bin/deploy.post failed.', $output);
+        self::assertStringNotContainsString('<<<===', $output);
+    }
+
+    public function testDeployStopsWhenAHookIsNotExecutable(): void
+    {
+        $project = $this->createDeployProject();
+        $this->createHook($project, 'pre', 'true');
+        \chmod($project.'/bin/deploy.pre', 0o644);
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
+
+        self::assertStringContainsString('ERROR: bin/deploy.pre is not executable.', $output);
+    }
+
+    private function createHook(string $project, string $name, string $command): void
+    {
+        $hook = $project.'/bin/deploy.'.$name;
+        \file_put_contents($hook, "#!/bin/bash\n".$command."\n");
+        \chmod($hook, 0o755);
+    }
+
     /**
      * A project folder with bin/deploy, where "true" stands in for PHP and Composer.
      */
@@ -120,11 +181,11 @@ class ScriptsTest extends TestCase
         return $project;
     }
 
-    private function runCommand(string $command): string
+    private function runCommand(string $command, int $expectedExitCode = 0): string
     {
         \exec($command.' 2>&1', $output, $exitCode);
         $text = \implode("\n", $output);
-        self::assertSame(0, $exitCode, $command."\n".$text);
+        self::assertSame($expectedExitCode, $exitCode, $command."\n".$text);
 
         return $text;
     }
