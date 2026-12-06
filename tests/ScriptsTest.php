@@ -104,18 +104,31 @@ class ScriptsTest extends TestCase
         self::assertStringContainsString('<<<===', $output);
     }
 
-    public function testDeployRunsThePreAndPostHooksInOrder(): void
+    public function testDeployRunsTheHooksInOrder(): void
     {
         $project = $this->createDeployProject();
         $this->createHook($project, 'pre', 'echo "pre $APP_ENV $PHP_BIN $COMPOSER_BIN" >> hooks.log');
+        $this->createHook($project, 'pre-migrate', 'echo "pre-migrate $APP_ENV $PHP_BIN $COMPOSER_BIN" >> hooks.log');
         $this->createHook($project, 'post', 'echo "post $APP_ENV" >> hooks.log');
 
         $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
 
-        self::assertStringEqualsFile($project.'/hooks.log', "pre prod true true\npost prod\n", $output);
+        self::assertStringEqualsFile(
+            $project.'/hooks.log',
+            "pre prod true true\npre-migrate prod true true\npost prod\n",
+            $output,
+        );
         self::assertLessThan(
             \strpos($output, 'Installing composer dependencies'),
-            \strpos($output, 'Running bin/deploy.pre'),
+            \strpos($output, 'Running bin/deploy.pre ...'),
+        );
+        self::assertGreaterThan(
+            \strpos($output, 'Compiling assets'),
+            \strpos($output, 'Running bin/deploy.pre-migrate'),
+        );
+        self::assertLessThan(
+            \strpos($output, 'Executing db migrations'),
+            \strpos($output, 'Running bin/deploy.pre-migrate'),
         );
         self::assertGreaterThan(
             \strpos($output, 'Executing db migrations'),
@@ -133,6 +146,19 @@ class ScriptsTest extends TestCase
 
         self::assertStringContainsString('ERROR: bin/deploy.pre failed.', $output);
         self::assertStringNotContainsString('Installing composer dependencies', $output);
+        self::assertFileDoesNotExist($project.'/post-ran');
+    }
+
+    public function testDeployStopsBeforeTheMigrationsWhenThePreMigrateHookFails(): void
+    {
+        $project = $this->createDeployProject();
+        $this->createHook($project, 'pre-migrate', 'exit 3');
+        $this->createHook($project, 'post', 'touch post-ran');
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
+
+        self::assertStringContainsString('ERROR: bin/deploy.pre-migrate failed.', $output);
+        self::assertStringNotContainsString('Executing db migrations', $output);
         self::assertFileDoesNotExist($project.'/post-ran');
     }
 

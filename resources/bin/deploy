@@ -22,8 +22,10 @@
 #
 # Project-specific steps go into executable scripts (committed in the project, never touched
 # by the recipe), which run in the project folder with APP_ENV, PHP_BIN and COMPOSER_BIN set:
-#   bin/deploy.pre   before "composer install", e.g. to back up the database
-#   bin/deploy.post  after the migrations, e.g. to restart workers
+#   bin/deploy.pre          before "composer install", e.g. to back up the database
+#   bin/deploy.pre-migrate  after "composer install", right before the migrations, e.g. to back
+#                           up the database with a console command or check the schema
+#   bin/deploy.post         after the migrations, e.g. to restart workers
 # If one of them fails, the deploy stops with an error.
 #
 # License: WTFPL
@@ -46,7 +48,7 @@ export APP_DEBUG=0
 
 PHP_BIN="${PHP_BIN:-php}"
 COMPOSER_BIN="${COMPOSER_BIN:-$(command -v composer)}"
-# For the deploy.pre/deploy.post hooks.
+# For the deploy hooks.
 export PHP_BIN COMPOSER_BIN
 
 if [ -z "$COMPOSER_BIN" ]; then
@@ -122,6 +124,8 @@ if hasConsoleCommand asset-map; then
   echo "**** Compiling assets ..."
   console asset-map:compile || exit 1
 fi
+
+runHook pre-migrate
 
 if hasConsoleCommand doctrine:migrations; then
   echo "**** Executing db migrations ..."

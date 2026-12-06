@@ -21,7 +21,7 @@ A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies 
 | `bin/install`      | `composer install`, starts the Docker Compose services, runs the Doctrine migrations, loads the fixtures on a fresh database, starts the Symfony server |
 | `bin/start`        | Starts the Docker Compose services and the Symfony server                                                                                                |
 | `bin/stop`         | Stops the Symfony server and the Docker Compose services                                                                                                 |
-| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.post` if present. Shows the maintenance page meanwhile |
+| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.pre-migrate`/`bin/deploy.post` if present. Shows the maintenance page meanwhile |
 | `bin/maintenance`  | Turns maintenance mode on (optionally for everyone except some IP addresses) or off, or shows its status                                                |
 | `bin/maintenance.php` | The maintenance check for `public/index.php`                                                                                                          |
 | `bin/functions.sh` | Helpers used by the scripts above                                                                                                                        |
@@ -53,12 +53,14 @@ If the repository can't be read, the deploy shows a warning and goes on. Add `sh
 
 For steps of your own, add executable scripts to your project's `bin/` folder. The recipe never touches them:
 
-| Script            | Runs                                                                      |
-|-------------------|---------------------------------------------------------------------------|
-| `bin/deploy.pre`  | before `composer install`, e.g. to back up the database                   |
-| `bin/deploy.post` | after the Doctrine migrations, e.g. to restart workers or warm up caches  |
+| Script                   | Runs                                                                                      |
+|--------------------------|-------------------------------------------------------------------------------------------|
+| `bin/deploy.pre`         | before `composer install`, e.g. to back up the database                                   |
+| `bin/deploy.pre-migrate` | right before the Doctrine migrations, e.g. to back up the database with a console command |
+| `bin/deploy.post`        | after the Doctrine migrations, e.g. to restart workers or warm up caches                  |
 
 They run in the project folder, with `APP_ENV=prod` and the `PHP_BIN` and `COMPOSER_BIN` from `bin/deploy.env` set, so a hook can call the console with `"$PHP_BIN" bin/console`.
+`bin/deploy.pre-migrate` runs after `composer install` and the asset compile, even if the project has no migrations.
 If a hook fails, or is not executable, the deploy stops with an error.
 
 ```shell
