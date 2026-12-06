@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```shell
 composer check                                  # PHPStan (level 8), PHP CS Fixer check, PHPUnit
 vendor/bin/php-cs-fixer fix                     # apply the code style
-shellcheck -x -P SCRIPTDIR resources/bin/*      # lint the shell scripts
+shellcheck -x -P SCRIPTDIR resources/bin/{install,start,stop,deploy,maintenance} resources/scripts/*   # lint the shell scripts
 ```
 
 ## Dependencies
@@ -21,14 +21,21 @@ shellcheck -x -P SCRIPTDIR resources/bin/*      # lint the shell scripts
   function calls (`\array_map`, `\sprintf`), camelCase test method names.
 - PHPUnit fails on notices, warnings and deprecations.
 
-## resources/bin scripts
+## Scripts
 
 - A Flex recipe in the separate repo [elkuku/recipes](https://github.com/elkuku/recipes) copies every file
-  in `resources/bin/` into the project's `bin/`. Adding, renaming or removing a script needs a matching
-  change in that recipe, and in `tests/ScriptsTest.php` (it checks the exact file list and the executable bits).
+  in `resources/bin/` into the project's `bin/`. Adding, renaming or removing a file there needs a matching
+  change in `tests/ScriptsTest.php` (it checks the exact file lists and the executable bits), and projects only get
+  it with `composer recipes:install elkuku/symfony-utils --force --reset`: keep `resources/bin/` stable.
+- `resources/bin/install`, `start`, `stop` and `deploy` are stubs that run the real scripts in `resources/scripts/` from
+  the project's `vendor/elkuku/symfony-utils/`, with `SYMFONY_UTILS_PROJECT_DIR` set to the project. Changes to the
+  scripts go into `resources/scripts/`; projects get them with `composer update`.
+- The `deploy` stub runs a copy of `resources/scripts/deploy`, because `composer install` may replace the package
+  during the deploy: a new deploy script takes effect one deploy later.
 - `functions.sh` is sourced and `maintenance.php` is required by the project's `public/index.php`: they must not
   be executable. The other scripts must be.
 - `maintenance`, `maintenance.php` and the maintenance steps of `deploy` must work without `vendor/` (it is replaced
-  during a deploy): plain shell, and plain PHP without Composer packages.
+  during a deploy): plain shell, and plain PHP without Composer packages. That's why the maintenance scripts are
+  complete copies in `resources/bin/`, not stubs.
 - Each step must be skipped when the project doesn't use it (no Compose file, no migrations, no fixtures).
 - Document script behaviour changes in `readme.md`.

@@ -53,5 +53,5 @@ jobs:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Check the bin scripts
-              run: shellcheck -x -P SCRIPTDIR resources/bin/install resources/bin/start resources/bin/stop resources/bin/deploy resources/bin/maintenance resources/bin/functions.sh
+            - name: Check the shell scripts
+              run: shellcheck -x -P SCRIPTDIR resources/bin/install resources/bin/start resources/bin/stop resources/bin/deploy resources/bin/maintenance resources/scripts/*

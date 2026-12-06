@@ -13,8 +13,11 @@ so a project that only wants the scripts doesn't get Doctrine installed.
 
 ## Dev environment scripts
 
-The package ships shell scripts for setting up and running a Symfony project locally.
-A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies them into the project's `bin/` folder:
+The package ships shell scripts for setting up, running and deploying a Symfony project.
+A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies them into the project's `bin/` folder.
+`bin/install`, `bin/start`, `bin/stop` and `bin/deploy` are small stubs that run the real scripts from
+`vendor/elkuku/symfony-utils/resources/scripts/`, so `composer update` brings their changes to the project.
+The maintenance scripts are complete copies, because they must work while `vendor/` is replaced during a deploy:
 
 | Script             | What it does                                                                                                                                             |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -24,7 +27,6 @@ A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies 
 | `bin/deploy`       | Runs on the server: removes the prod cache, `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.pre-migrate`/`bin/deploy.post` if present. Shows the maintenance page meanwhile |
 | `bin/maintenance`  | Turns maintenance mode on (optionally for everyone except some IP addresses) or off, or shows its status                                                |
 | `bin/maintenance.php` | The maintenance check for `public/index.php`                                                                                                          |
-| `bin/functions.sh` | Helpers used by the scripts above                                                                                                                        |
 
 Each step is skipped when the project doesn't use it (no `compose.yaml`, no Doctrine migrations, no fixtures).
 Before migrating, `bin/install` waits up to 30 seconds for the database, so the Docker database service doesn't need a healthcheck.
@@ -119,6 +121,10 @@ otherwise allow the proxy's address, which lets everyone through.
 
 The local scripts need the [Symfony CLI](https://symfony.com/download), and Docker with Compose v2 (`docker compose`) if the project has a Compose file. `bin/deploy` only needs PHP and Composer, and Git for `DEPLOY_GIT_DIR`.
 
+`bin/deploy` runs its script from `vendor/`, so the package must be in `require`, not `require-dev`: the deploy installs the dependencies with `--no-dev`.
+On the first deploy, when there's no `vendor/` yet, `bin/deploy` runs `composer install --no-dev` before it starts.
+On a fresh clone, `bin/install` runs `composer install` first, too.
+
 ### Installing the scripts
 
 The recipe lives in a custom Flex endpoint, [elkuku/recipes](https://github.com/elkuku/recipes). Add it to your project's `composer.json`:
@@ -146,10 +152,19 @@ Flex asks before overwriting scripts that already exist in `bin/`; add `--force`
 
 ### Updating the scripts
 
-After updating the package, copy its new and changed scripts into `bin/`:
+`bin/install`, `bin/start`, `bin/stop` and `bin/deploy` run the scripts of the installed package, so updating it is enough:
 
 ```shell
 composer update elkuku/symfony-utils
+```
+
+`composer install` may replace the package while `bin/deploy` runs, so `bin/deploy` runs a copy of its script that it makes
+before it starts (in `var/`, removed at the end). So a deploy runs the script of the package version that was installed
+before it, and a new version of the deploy script takes effect with the deploy after the one that installs it.
+
+Only when the stubs or the maintenance scripts change (the release notes say so), copy them into `bin/` again:
+
+```shell
 composer recipes:install elkuku/symfony-utils --force --reset
 ```
 
@@ -158,15 +173,21 @@ installed and skips it, even with `--force`, while still printing "Files have be
 recipe again, and `--force` lets it overwrite the existing scripts. `composer recipes:update` doesn't help for the same reason.
 
 This overwrites every script that comes from this package, so don't edit them in your project. Your own files
-(`bin/deploy.env`, `bin/deploy.pre`, `bin/deploy.post`, `templates/maintenance.html`) are left alone.
+(`bin/deploy.env`, `bin/deploy.pre`, `bin/deploy.pre-migrate`, `bin/deploy.post`, `templates/maintenance.html`) are left alone.
 Check the result with `git diff` and `git status`; a script removed from the package stays in `bin/` until you delete it.
+
+#### Updating from 0.8 or older
+
+Before 0.9, `bin/` held complete copies of all scripts. Run the `recipes:install` command above once to get the stubs,
+and delete `bin/functions.sh`, which only the package scripts use now. If a `bin/deploy.pre` only removes `var/cache/prod`,
+delete it too: `bin/deploy` does that itself now.
 
 ## Development
 
 ```shell
 composer install
 composer check   # PHPStan, PHP CS Fixer, PHPUnit
-shellcheck -x -P SCRIPTDIR resources/bin/*
+shellcheck -x -P SCRIPTDIR resources/bin/{install,start,stop,deploy,maintenance} resources/scripts/*
 ```
 
 CI runs these on every push and pull request.

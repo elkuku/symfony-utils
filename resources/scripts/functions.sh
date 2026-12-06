@@ -2,7 +2,7 @@
 #
 # Functions for the install/start/stop scripts
 #
-# Installed by the elkuku/symfony-utils Flex recipe.
+# Part of elkuku/symfony-utils, sourced by the scripts next to it.
 #
 # License: WTFPL
 # Author: Nikolai Plath

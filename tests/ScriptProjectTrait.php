@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Elkuku\SymfonyUtils\Tests;
 
 /**
- * Temporary project folders with copies of the resources/bin scripts.
+ * Temporary project folders with copies of the resources/bin stubs and, in vendor/, the package scripts.
  */
 trait ScriptProjectTrait
 {
     private const string BIN_DIR = __DIR__.'/../resources/bin';
+    private const string SCRIPTS_DIR = __DIR__.'/../resources/scripts';
+    private const string PACKAGE_SCRIPTS = 'vendor/elkuku/symfony-utils/resources/scripts';
 
     /** @var list<string> */
     private array $tempDirs = [];
@@ -39,11 +41,28 @@ trait ScriptProjectTrait
     }
 
     /**
+     * Copies the package scripts into the project's vendor folder, as Composer does.
+     */
+    private function installPackage(string $project): void
+    {
+        $target = $project.'/'.self::PACKAGE_SCRIPTS;
+        \mkdir($target, 0o777, true);
+
+        foreach (\array_diff(\scandir(self::SCRIPTS_DIR) ?: [], ['.', '..']) as $script) {
+            \copy(self::SCRIPTS_DIR.'/'.$script, $target.'/'.$script);
+            \chmod($target.'/'.$script, \fileperms(self::SCRIPTS_DIR.'/'.$script) & 0o777);
+        }
+    }
+
+    /**
      * A project folder with bin/deploy, where "true" stands in for PHP and Composer.
      */
-    private function createDeployProject(): string
+    private function createDeployProject(bool $withPackage = true): string
     {
         $project = $this->createProject('deploy', 'maintenance', 'maintenance.php');
+        if ($withPackage) {
+            $this->installPackage($project);
+        }
         \mkdir($project.'/work');
         \file_put_contents($project.'/bin/deploy.env', "PHP_BIN=true\nCOMPOSER_BIN=true\n");
 

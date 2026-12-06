@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The Flex recipe copies resources/bin/ into a project's bin/ folder and keeps the executable bit.
+ * The stubs there run the scripts in resources/scripts/ from the project's vendor folder.
  */
 class ScriptsTest extends TestCase
 {
@@ -17,7 +18,7 @@ class ScriptsTest extends TestCase
     /**
      * @return array<string, array{string, bool}>
      */
-    public static function scripts(): array
+    public static function binFiles(): array
     {
         return [
             'install' => ['install', true],
@@ -25,44 +26,200 @@ class ScriptsTest extends TestCase
             'stop' => ['stop', true],
             'deploy' => ['deploy', true],
             'maintenance' => ['maintenance', true],
-            'functions.sh' => ['functions.sh', false],
             'maintenance.php' => ['maintenance.php', false],
         ];
     }
 
     /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function packageScripts(): array
+    {
+        return [
+            'install' => ['install', true],
+            'start' => ['start', true],
+            'stop' => ['stop', true],
+            'deploy' => ['deploy', true],
+            'functions.sh' => ['functions.sh', false],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function allScripts(): array
+    {
+        $scripts = [];
+        foreach (self::binFiles() as $name => [$file, $executable]) {
+            $scripts['bin/'.$name] = [self::BIN_DIR.'/'.$file, $executable];
+        }
+        foreach (self::packageScripts() as $name => [$file, $executable]) {
+            $scripts['scripts/'.$name] = [self::SCRIPTS_DIR.'/'.$file, $executable];
+        }
+
+        return $scripts;
+    }
+
+    #[DataProvider('allScripts')]
+    public function testPermissions(string $path, bool $executable): void
+    {
+        self::assertFileExists($path);
+        self::assertSame($executable, \is_executable($path));
+    }
+
+    /**
      * @return array<string, array{string}>
      */
-    public static function scriptNames(): array
+    public static function allScriptPaths(): array
     {
-        return \array_map(static fn (array $script): array => [$script[0]], self::scripts());
+        return \array_map(static fn (array $script): array => [$script[0]], self::allScripts());
     }
 
-    #[DataProvider('scripts')]
-    public function testPermissions(string $script, bool $executable): void
+    #[DataProvider('allScriptPaths')]
+    public function testSyntax(string $path): void
     {
-        self::assertFileExists(self::BIN_DIR.'/'.$script);
-        self::assertSame($executable, \is_executable(self::BIN_DIR.'/'.$script));
-    }
-
-    #[DataProvider('scriptNames')]
-    public function testSyntax(string $script): void
-    {
-        $lint = \str_ends_with($script, '.php') ? \escapeshellarg(\PHP_BINARY).' -l ' : 'bash -n ';
-        \exec($lint.\escapeshellarg(self::BIN_DIR.'/'.$script).' 2>&1', $output, $exitCode);
+        $lint = \str_ends_with($path, '.php') ? \escapeshellarg(\PHP_BINARY).' -l ' : 'bash -n ';
+        \exec($lint.\escapeshellarg($path).' 2>&1', $output, $exitCode);
 
         self::assertSame(0, $exitCode, \implode("\n", $output));
     }
 
     public function testNoOtherFiles(): void
     {
-        $files = \array_values(\array_diff(\scandir(self::BIN_DIR) ?: [], ['.', '..']));
+        self::assertSame(
+            self::sortedKeys(self::binFiles()),
+            self::filesIn(self::BIN_DIR),
+            'Every file in resources/bin ends up in the projects\' bin/ folder.',
+        );
+        self::assertSame(self::sortedKeys(self::packageScripts()), self::filesIn(self::SCRIPTS_DIR));
+    }
+
+    /**
+     * @param array<string, mixed> $array
+     *
+     * @return list<string>
+     */
+    private static function sortedKeys(array $array): array
+    {
+        $keys = \array_keys($array);
+        \sort($keys);
+
+        return $keys;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function filesIn(string $dir): array
+    {
+        $files = \array_values(\array_diff(\scandir($dir) ?: [], ['.', '..']));
         \sort($files);
 
-        $expected = \array_keys(self::scripts());
-        \sort($expected);
+        return $files;
+    }
 
-        self::assertSame($expected, $files, 'Every file in resources/bin ends up in the projects\' bin/ folder.');
+    #[DataProvider('packageScriptNames')]
+    public function testPackageScriptNeedsTheStub(string $script): void
+    {
+        $output = $this->runCommand('bash '.\escapeshellarg(self::SCRIPTS_DIR.'/'.$script), 1);
+
+        self::assertStringContainsString('Run this script with bin/'.$script.' from the project.', $output);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function packageScriptNames(): array
+    {
+        return ['install' => ['install'], 'start' => ['start'], 'stop' => ['stop'], 'deploy' => ['deploy']];
+    }
+
+    #[DataProvider('devStubNames')]
+    public function testDevStubFailsWithoutThePackage(string $script): void
+    {
+        $project = $this->createProject($script);
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/'.$script), 1);
+
+        self::assertStringContainsString(self::PACKAGE_SCRIPTS.'/'.$script.' is missing. Run bin/install', $output);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function devStubNames(): array
+    {
+        return ['start' => ['start'], 'stop' => ['stop']];
+    }
+
+    public function testDevStubRunsThePackageScriptInTheProject(): void
+    {
+        $project = $this->createProject('stop');
+        $this->installPackage($project);
+        // A fake "symfony" command that logs where it runs.
+        \mkdir($project.'/fakebin');
+        \file_put_contents($project.'/fakebin/symfony', "#!/bin/bash\necho \"symfony \$* in \$PWD\" >> \"\$PWD/calls.log\"\n");
+        \chmod($project.'/fakebin/symfony', 0o755);
+
+        $output = $this->runCommand(
+            'cd / && PATH='.\escapeshellarg($project.'/fakebin').':"$PATH" '.\escapeshellarg($project.'/bin/stop'),
+        );
+
+        self::assertStringEqualsFile($project.'/calls.log', 'symfony server:stop in '.$project."\n", $output);
+    }
+
+    public function testDeployRunsACopyOfThePackageScript(): void
+    {
+        $project = $this->createDeployProject();
+        // Stands in for "composer install" replacing the package during the deploy.
+        $this->createHook($project, 'pre', 'echo "echo NEW-VERSION-RAN" >> '.self::PACKAGE_SCRIPTS.'/deploy');
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+
+        self::assertStringNotContainsString('NEW-VERSION-RAN', $output);
+        self::assertStringContainsString('<<<===', $output);
+        self::assertSame([], \glob($project.'/var/deploy.*'), 'The copy is removed.');
+    }
+
+    public function testDeployReturnsTheExitCodeAndRemovesTheCopyWhenItFails(): void
+    {
+        $project = $this->createDeployProject();
+        $this->createHook($project, 'pre', 'exit 3');
+
+        $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
+
+        self::assertSame([], \glob($project.'/var/deploy.*'));
+    }
+
+    public function testDeployInstallsTheDependenciesWhenThePackageIsMissing(): void
+    {
+        $project = $this->createDeployProject(withPackage: false);
+        // A fake Composer that installs the package.
+        \file_put_contents(
+            $project.'/bin/deploy.env',
+            'PHP_BIN=bash'."\n".'COMPOSER_BIN='.\escapeshellarg($project.'/fake-composer')."\n",
+        );
+        \file_put_contents(
+            $project.'/fake-composer',
+            "echo \"composer \$* \$APP_ENV\" >> composer.log\n"
+            .'mkdir -p '.self::PACKAGE_SCRIPTS."\n"
+            .'cp '.\escapeshellarg(self::SCRIPTS_DIR).'/* '.self::PACKAGE_SCRIPTS."/\n",
+        );
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+
+        self::assertStringContainsString('deploy is missing, installing composer dependencies', $output);
+        self::assertStringStartsWith("composer install --no-dev --optimize-autoloader prod\n", (string) \file_get_contents($project.'/composer.log'), $output);
+        self::assertStringContainsString('<<<===', $output);
+    }
+
+    public function testDeployFailsWhenComposerDoesNotInstallThePackage(): void
+    {
+        $project = $this->createDeployProject(withPackage: false);
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'), 1);
+
+        self::assertStringContainsString('Is elkuku/symfony-utils in the "require" section of composer.json?', $output);
     }
 
     public function testDeployWritesTheCommitOfDeployGitDirToShaTxt(): void
