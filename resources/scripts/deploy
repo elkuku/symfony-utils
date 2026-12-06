@@ -15,7 +15,7 @@
 #
 # A deploy without a .git folder, e.g. by the Plesk Git extension, can't tell which commit it
 # runs. Set DEPLOY_GIT_DIR in bin/deploy.env to the Git repository the code comes from, and the
-# script writes the commit of its HEAD to sha.txt:
+# script writes the commit of its HEAD (and its author, date and subject) to sha.txt:
 #   DEPLOY_GIT_DIR="$HOME/git/<project>.git"
 #
 # If public/index.php requires bin/maintenance.php, the site shows the maintenance page during
@@ -94,7 +94,8 @@ date
 
 if [ -n "$DEPLOY_GIT_DIR" ]; then
   echo "**** Writing sha.txt ..."
-  if sha=$(git --git-dir="$DEPLOY_GIT_DIR" rev-parse HEAD 2>&1); then
+  # The commit, then its author, date and subject, for git_commit() and git_commit_details().
+  if sha=$(git --git-dir="$DEPLOY_GIT_DIR" log -1 --format='%H%n%an%n%aI%n%s' HEAD 2>&1); then
     echo "$sha" > sha.txt
     echo "$sha"
   else

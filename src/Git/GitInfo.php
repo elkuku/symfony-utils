@@ -7,8 +7,9 @@ namespace Elkuku\SymfonyUtils\Git;
 /**
  * The commit and branch the project runs.
  *
- * On a server, bin/deploy writes the deployed commit to sha.txt (see DEPLOY_GIT_DIR). Without
- * that file, e.g. locally, the commit and the branch are read from the files in .git/.
+ * On a server, bin/deploy writes the deployed commit to sha.txt (see DEPLOY_GIT_DIR): its hash
+ * on the first line, then its author, date and subject. Without that file, e.g. locally, the
+ * commit and the branch are read from the files in .git/, the details with "git log".
  */
 class GitInfo
 {
@@ -16,6 +17,14 @@ class GitInfo
 
     /** @var array{commit: ?string, branch: ?string}|null */
     private ?array $head = null;
+
+    /** @var list<string>|null the lines of sha.txt, if its first line is a commit */
+    private ?array $shaTxt = null;
+
+    private bool $shaTxtRead = false;
+
+    /** @var array{author: string, date: string, subject: string}|false|null false: not read yet */
+    private array|false|null $details = false;
 
     public function __construct(private readonly string $projectDir)
     {
@@ -26,12 +35,7 @@ class GitInfo
      */
     public function commit(): ?string
     {
-        $sha = $this->readFile($this->projectDir.'/sha.txt');
-        if (null !== $sha && 1 === \preg_match(self::SHA_PATTERN, $sha)) {
-            return $sha;
-        }
-
-        return $this->head()['commit'];
+        return $this->shaTxt()[0] ?? $this->head()['commit'];
     }
 
     /**
@@ -43,18 +47,36 @@ class GitInfo
     }
 
     /**
-     * Author, date (ISO 8601) and subject of the checked out commit, from "git log".
-     * Null if Git or the repository is not available.
+     * Author, date (ISO 8601) and subject of the commit: from sha.txt, or else from "git log".
+     * Null if they are unknown, e.g. an older sha.txt with only the hash on a server without Git.
      *
      * @return array{author: string, date: string, subject: string}|null
      */
-    public function lastCommit(): ?array
+    public function commitDetails(): ?array
     {
-        if (!\is_dir($this->projectDir.'/.git') && !\is_file($this->projectDir.'/.git')) {
+        if (false === $this->details) {
+            $this->details = $this->readDetails();
+        }
+
+        return $this->details;
+    }
+
+    /**
+     * @return array{author: string, date: string, subject: string}|null
+     */
+    private function readDetails(): ?array
+    {
+        $shaTxt = $this->shaTxt();
+        if (null !== $shaTxt && 4 <= \count($shaTxt)) {
+            return ['author' => $shaTxt[1], 'date' => $shaTxt[2], 'subject' => $shaTxt[3]];
+        }
+
+        $commit = $this->commit();
+        if (null === $commit || (!\is_dir($this->projectDir.'/.git') && !\is_file($this->projectDir.'/.git'))) {
             return null;
         }
 
-        $command = 'git -C '.\escapeshellarg($this->projectDir).' log -1 --format=%an%x00%aI%x00%s 2>/dev/null';
+        $command = 'git -C '.\escapeshellarg($this->projectDir).' log -1 --format=%an%x00%aI%x00%s '.$commit.' 2>/dev/null';
         $output = [];
         $exitCode = 1;
         @\exec($command, $output, $exitCode);
@@ -65,6 +87,23 @@ class GitInfo
         }
 
         return ['author' => $parts[0], 'date' => $parts[1], 'subject' => $parts[2]];
+    }
+
+    /**
+     * The lines of sha.txt, or null if it doesn't exist or its first line is no commit.
+     *
+     * @return list<string>|null
+     */
+    private function shaTxt(): ?array
+    {
+        if (!$this->shaTxtRead) {
+            $this->shaTxtRead = true;
+            $contents = $this->readFile($this->projectDir.'/sha.txt');
+            $lines = null === $contents ? [] : \array_map(\trim(...), \explode("\n", $contents));
+            $this->shaTxt = isset($lines[0]) && 1 === \preg_match(self::SHA_PATTERN, $lines[0]) ? $lines : null;
+        }
+
+        return $this->shaTxt;
     }
 
     /**

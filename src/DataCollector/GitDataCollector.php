@@ -25,7 +25,7 @@ class GitDataCollector extends DataCollector
         $this->data = [
             'branch' => $this->gitInfo->branch(),
             'commit' => $this->gitInfo->commit(),
-            'last_commit' => $this->gitInfo->lastCommit(),
+            'last_commit' => $this->gitInfo->commitDetails(),
         ];
     }
 

@@ -43,6 +43,29 @@ class GitInfoTest extends TestCase
         self::assertSame('master', $gitInfo->branch());
     }
 
+    public function testCommitDetailsFromShaTxt(): void
+    {
+        $this->dumpFile('sha.txt', self::SHA."\nJane Doe\n2026-12-06T11:39:42-05:00\nAdd the thing\n");
+
+        $gitInfo = new GitInfo($this->dir);
+
+        self::assertSame(self::SHA, $gitInfo->commit());
+        self::assertSame(
+            ['author' => 'Jane Doe', 'date' => '2026-12-06T11:39:42-05:00', 'subject' => 'Add the thing'],
+            $gitInfo->commitDetails(),
+        );
+    }
+
+    public function testShaTxtWithOnlyTheHashHasNoDetailsWithoutGit(): void
+    {
+        $this->dumpFile('sha.txt', self::SHA."\n");
+
+        $gitInfo = new GitInfo($this->dir);
+
+        self::assertSame(self::SHA, $gitInfo->commit());
+        self::assertNull($gitInfo->commitDetails());
+    }
+
     public function testAnInvalidShaTxtIsIgnored(): void
     {
         $this->dumpFile('sha.txt', "fatal: not a git repository\n");
@@ -105,7 +128,7 @@ class GitInfoTest extends TestCase
 
         self::assertNull($gitInfo->commit());
         self::assertNull($gitInfo->branch());
-        self::assertNull($gitInfo->lastCommit());
+        self::assertNull($gitInfo->commitDetails());
     }
 
     public function testUnknownCommitOfAnUnbornBranch(): void
@@ -118,19 +141,19 @@ class GitInfoTest extends TestCase
         self::assertSame('master', $gitInfo->branch());
     }
 
-    public function testLastCommitFromGitLog(): void
+    public function testCommitDetailsFromGitLog(): void
     {
         // The checkout of this package: a real repository without creating commits in the test.
         $gitInfo = new GitInfo(\dirname(__DIR__, 2));
-        $lastCommit = $gitInfo->lastCommit();
+        $details = $gitInfo->commitDetails();
 
-        if (null === $lastCommit) {
+        if (null === $details) {
             self::markTestSkipped('Git or the repository of this package is not available.');
         }
 
-        self::assertNotSame('', $lastCommit['author']);
-        self::assertNotSame('', $lastCommit['subject']);
-        self::assertNotFalse(\DateTimeImmutable::createFromFormat(\DATE_ATOM, $lastCommit['date']));
+        self::assertNotSame('', $details['author']);
+        self::assertNotSame('', $details['subject']);
+        self::assertNotFalse(\DateTimeImmutable::createFromFormat(\DATE_ATOM, $details['date']));
         self::assertMatchesRegularExpression('/^[0-9a-f]{40}$/', (string) $gitInfo->commit());
     }
 }

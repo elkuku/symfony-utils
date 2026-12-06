@@ -237,7 +237,11 @@ class ScriptsTest extends TestCase
 
         $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
 
-        self::assertStringEqualsFile($project.'/sha.txt', $sha."\n", $output);
+        $lines = \explode("\n", (string) \file_get_contents($project.'/sha.txt'));
+        self::assertSame($sha, $lines[0], $output);
+        self::assertSame('t', $lines[1]);
+        self::assertNotFalse(\DateTimeImmutable::createFromFormat(\DATE_ATOM, $lines[2]));
+        self::assertSame('init', $lines[3]);
     }
 
     public function testDeployWithoutDeployGitDirWritesNoShaTxt(): void

@@ -51,7 +51,8 @@ COMPOSER_BIN=/usr/lib/plesk-9.0/composer.phar
 ```
 
 A deploy without a `.git` folder, e.g. by the Plesk Git extension, can't tell which commit it runs.
-Set `DEPLOY_GIT_DIR` to the Git repository the code comes from, and `bin/deploy` writes the commit of its `HEAD` to `sha.txt` in the project folder.
+Set `DEPLOY_GIT_DIR` to the Git repository the code comes from, and `bin/deploy` writes the commit of its `HEAD` to `sha.txt` in the project folder:
+the hash, then its author, date (ISO 8601) and subject, one per line.
 For the Plesk Git extension, this is the bare repository of the site:
 
 ```shell
@@ -202,13 +203,23 @@ check `git diff` afterwards and bring your settings back, e.g. with `git checkou
 {% if git_commit() %}v {{ git_commit()|slice(0, 7) }}{% endif %}
 ```
 
+`git_commit_details()` returns its `author`, `date` (ISO 8601) and `subject`, or `null`. E.g. the commit message as a tooltip:
+
+```twig
+{% if git_commit() %}
+    <span title="{{ git_commit_details().subject ?? '' }}">v {{ git_commit()|slice(0, 7) }}</span>
+{% endif %}
+```
+
 On a server, it is the commit `bin/deploy` wrote to `sha.txt` (set `DEPLOY_GIT_DIR`, see above). Without `sha.txt`,
-e.g. locally, it is read from `.git/` (branch refs, `packed-refs`, a detached `HEAD` and worktrees work).
-In PHP, inject `Elkuku\SymfonyUtils\Git\GitInfo` for `commit()` and `branch()`.
-The function needs `symfony/twig-bundle`.
+e.g. locally, it is read from `.git/` (branch refs, `packed-refs`, a detached `HEAD` and worktrees work), and the
+details with `git log` (only where Git is installed). A `sha.txt` written before 0.10.1 holds only the hash: the details
+come with the next deploy after the update, as the deploy runs the script of the previous version.
+In PHP, inject `Elkuku\SymfonyUtils\Git\GitInfo` for `commit()`, `commitDetails()` and `branch()`.
+The functions need `symfony/twig-bundle`.
 
 With `symfony/web-profiler-bundle`, the profiler toolbar gets a Git panel: the branch, the commit and the author, date and
-message of the last commit (read with `git log`, so only where Git is installed).
+message of the commit (`git_commit_details()`).
 
 ### System info
 

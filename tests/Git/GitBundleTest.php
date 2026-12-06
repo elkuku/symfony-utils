@@ -73,7 +73,7 @@ class GitBundleTest extends TestCase
     public function testTwigFunction(): void
     {
         $dir = \sys_get_temp_dir().'/symfony-utils-twig-'.\bin2hex(\random_bytes(4));
-        new Filesystem()->dumpFile($dir.'/sha.txt', self::SHA."\n");
+        new Filesystem()->dumpFile($dir.'/sha.txt', self::SHA."\nJane Doe\n2026-12-06T11:39:42-05:00\nAdd <the> thing\n");
 
         try {
             $twig = new Environment(new ArrayLoader([
@@ -81,6 +81,12 @@ class GitBundleTest extends TestCase
             ]));
             $twig->addExtension(new GitExtension(new GitInfo($dir)));
             self::assertSame('v 0f24f42', $twig->render('footer'));
+
+            $twig = new Environment(new ArrayLoader([
+                'footer' => '<span title="{{ git_commit_details().subject ?? \'\' }}">v {{ git_commit()|slice(0, 7) }}</span>',
+            ]), ['autoescape' => 'html']);
+            $twig->addExtension(new GitExtension(new GitInfo($dir)));
+            self::assertSame('<span title="Add &lt;the&gt; thing">v 0f24f42</span>', $twig->render('footer'));
 
             $twig = new Environment(new ArrayLoader(['footer' => '{{ git_commit() ?? "no version" }}']));
             $twig->addExtension(new GitExtension(new GitInfo($dir.'/missing')));
