@@ -20,6 +20,10 @@
 # the deploy. It goes off at the end, but only if "bin/console about" works; if a step fails,
 # it stays on. If maintenance mode was turned on with bin/maintenance before, it stays on.
 #
+# Before "composer install", the prod cache is moved out of the way and deleted: the old compiled
+# container may list bundles of removed packages, which breaks Composer's cache:clear. The rename
+# can't fail halfway, so a request that still writes into the cache doesn't stop the deploy.
+#
 # Project-specific steps go into executable scripts (committed in the project, never touched
 # by the recipe), which run in the project folder with APP_ENV, PHP_BIN and COMPOSER_BIN set:
 #   bin/deploy.pre          before "composer install", e.g. to back up the database
@@ -113,6 +117,20 @@ if grep -q 'bin/maintenance.php' public/index.php 2> /dev/null; then
 fi
 
 runHook pre
+
+# After the pre hook: if it used the console, it built a cache from the old code.
+if [ -d var/cache/prod ]; then
+  echo "**** Removing the prod cache ..."
+  mv var/cache/prod "var/cache/prod.old-$$" || exit 1
+fi
+# Also removes copies a failed deploy left behind.
+for oldCache in var/cache/prod.old-*; do
+  [ -e "$oldCache" ] || continue
+  if ! rm -rf "$oldCache"; then
+    # Not a reason to stop the deploy: the cache is out of the way, the next deploy tries again.
+    echo "⚠ WARNING: Could not remove $oldCache."
+  fi
+done
 
 echo "**** Installing composer dependencies ..."
 "$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader || exit 1

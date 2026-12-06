@@ -183,4 +183,69 @@ class ScriptsTest extends TestCase
 
         self::assertStringContainsString('ERROR: bin/deploy.pre is not executable.', $output);
     }
+
+    public function testDeployRemovesTheProdCacheAfterThePreHook(): void
+    {
+        $project = $this->createDeployProject();
+        \mkdir($project.'/var/cache/prod/Container', 0o777, true);
+        \touch($project.'/var/cache/prod/Container/old.php');
+        // A pre hook that uses the console builds a cache from the old code.
+        $this->createHook($project, 'pre', 'touch var/cache/prod/from-pre-hook');
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+
+        self::assertDirectoryDoesNotExist($project.'/var/cache/prod', $output);
+        self::assertSame([], \glob($project.'/var/cache/prod.old-*'), $output);
+        self::assertGreaterThan(
+            \strpos($output, 'Running bin/deploy.pre ...'),
+            \strpos($output, 'Removing the prod cache'),
+        );
+        self::assertLessThan(
+            \strpos($output, 'Installing composer dependencies'),
+            \strpos($output, 'Removing the prod cache'),
+        );
+    }
+
+    public function testDeployRemovesOldCacheCopiesOfAFailedDeploy(): void
+    {
+        $project = $this->createDeployProject();
+        \mkdir($project.'/var/cache/prod.old-123/Container', 0o777, true);
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+
+        self::assertDirectoryDoesNotExist($project.'/var/cache/prod.old-123', $output);
+        self::assertStringNotContainsString('Removing the prod cache', $output);
+    }
+
+    public function testDeployWithoutProdCacheSkipsTheStep(): void
+    {
+        $project = $this->createDeployProject();
+
+        $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+
+        self::assertStringNotContainsString('Removing the prod cache', $output);
+        self::assertStringContainsString('<<<===', $output);
+    }
+
+    public function testDeployKeepsGoingWhenTheOldCacheCannotBeRemoved(): void
+    {
+        if (\function_exists('posix_geteuid') && 0 === \posix_geteuid()) {
+            self::markTestSkipped('root can remove the read-only folder.');
+        }
+
+        $project = $this->createDeployProject();
+        \mkdir($project.'/var/cache/prod/locked', 0o777, true);
+        \touch($project.'/var/cache/prod/locked/file');
+        \chmod($project.'/var/cache/prod/locked', 0o555);
+
+        try {
+            $output = $this->runCommand(\escapeshellarg($project.'/bin/deploy'));
+        } finally {
+            \exec('chmod -R u+w '.\escapeshellarg($project.'/var/cache'));
+        }
+
+        self::assertDirectoryDoesNotExist($project.'/var/cache/prod', $output);
+        self::assertMatchesRegularExpression('/WARNING: Could not remove var\/cache\/prod\.old-\d+\./', $output);
+        self::assertStringContainsString('<<<===', $output);
+    }
 }

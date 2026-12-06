@@ -21,7 +21,7 @@ A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies 
 | `bin/install`      | `composer install`, starts the Docker Compose services, runs the Doctrine migrations, loads the fixtures on a fresh database, starts the Symfony server |
 | `bin/start`        | Starts the Docker Compose services and the Symfony server                                                                                                |
 | `bin/stop`         | Stops the Symfony server and the Docker Compose services                                                                                                 |
-| `bin/deploy`       | Runs on the server: `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.pre-migrate`/`bin/deploy.post` if present. Shows the maintenance page meanwhile |
+| `bin/deploy`       | Runs on the server: removes the prod cache, `composer install --no-dev`, `dump-env prod`, compiles the assets, runs the Doctrine migrations. Set `PHP_BIN`/`COMPOSER_BIN` to use other binaries, `DEPLOY_GIT_DIR` to write `sha.txt`. Runs `bin/deploy.pre`/`bin/deploy.pre-migrate`/`bin/deploy.post` if present. Shows the maintenance page meanwhile |
 | `bin/maintenance`  | Turns maintenance mode on (optionally for everyone except some IP addresses) or off, or shows its status                                                |
 | `bin/maintenance.php` | The maintenance check for `public/index.php`                                                                                                          |
 | `bin/functions.sh` | Helpers used by the scripts above                                                                                                                        |
@@ -29,6 +29,13 @@ A [Symfony Flex](https://symfony.com/doc/current/setup/flex.html) recipe copies 
 Each step is skipped when the project doesn't use it (no `compose.yaml`, no Doctrine migrations, no fixtures).
 Before migrating, `bin/install` waits up to 30 seconds for the database, so the Docker database service doesn't need a healthcheck.
 Fixtures are only loaded when no migration had been run before, because loading them purges the database.
+
+### Prod cache
+
+Before `composer install`, `bin/deploy` removes `var/cache/prod`: the old compiled container may still list bundles of removed packages, which breaks Composer's `cache:clear`.
+It first renames the folder to `var/cache/prod.old-<pid>` and then deletes that copy. The rename can't fail halfway, so a request that still writes into the cache doesn't stop the deploy.
+If the copy can't be deleted, the deploy shows a warning and goes on; the next deploy removes it.
+This runs after `bin/deploy.pre`, so a hook doesn't need to remove the cache itself.
 
 ### Server-specific deploy settings
 
