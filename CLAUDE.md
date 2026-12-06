@@ -14,6 +14,11 @@ shellcheck -x -P SCRIPTDIR resources/bin/{install,start,stop,deploy,maintenance}
 
 - Symfony/Doctrine packages are `suggest`ed, not required (only PHP >= 8.5 is). Don't move them to `require`;
   widen the `conflict` ranges in `composer.json` when supporting new major versions.
+- The bundle (`src/ElkukuSymfonyUtilsBundle.php`) registers optional parts only when their bundle is there: the Twig
+  function with `twig`, the Git profiler panel with `web_profiler`, the admin pages when `admin` is enabled. Keep it so.
+- The Flex recipe (elkuku/recipes, `elkuku/symfony-utils/0.10`) registers the bundle and ships default
+  `config/packages/elkuku_symfony_utils.yaml` and `config/routes/elkuku_symfony_utils.yaml`. Keep their defaults safe
+  (nothing exposed, admin pages off) and in sync with the bundle's options; `recipes:install --force --reset` overwrites them.
 
 ## Code style
 

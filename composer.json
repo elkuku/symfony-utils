@@ -1,7 +1,7 @@
 {
     "name": "elkuku/symfony-utils",
-    "description": "Various Symfony Utilities",
-    "type": "library",
+    "description": "Various Symfony Utilities: scripts, maintenance mode, system pages and Git info",
+    "type": "symfony-bundle",
     "authors": [
         {
             "name": "Nikolai Plath",
@@ -23,20 +23,29 @@
         "php": ">=8.5"
     },
     "suggest": {
-        "symfony/console": "For UserAdminBaseCommand",
+        "symfony/framework-bundle": "For the bundle (system info, About and deploy log pages, Git info) and ControllerBaseTest",
+        "symfony/twig-bundle": "For the About and deploy log pages and the git_commit() Twig function",
+        "symfony/security-bundle": "For the About and deploy log pages",
+        "symfony/web-profiler-bundle": "For the Git panel of the profiler toolbar",
+        "symfony/console": "For UserAdminBaseCommand and the About page",
         "symfony/security-core": "For UserAdminBaseCommand",
         "doctrine/orm": "For UserAdminBaseCommand",
-        "doctrine/doctrine-bundle": "For UserAdminBaseCommand",
-        "symfony/framework-bundle": "For ControllerBaseTest",
+        "doctrine/doctrine-bundle": "For UserAdminBaseCommand and the database facts of the system pages",
         "symfony/browser-kit": "For ControllerBaseTest"
     },
     "conflict": {
-        "symfony/console": "<6.0 || >=9.0",
-        "symfony/security-core": "<6.0 || >=9.0",
-        "symfony/framework-bundle": "<6.0 || >=9.0",
         "symfony/browser-kit": "<6.0 || >=9.0",
-        "doctrine/orm": "<2.11 || >=3.0 <3.1 || >=4.0",
-        "doctrine/doctrine-bundle": "<2.5 || >=4.0"
+        "symfony/config": "<7.2 || >=9.0",
+        "symfony/console": "<6.0 || >=9.0",
+        "symfony/dependency-injection": "<7.2 || >=9.0",
+        "symfony/framework-bundle": "<7.2 || >=9.0",
+        "symfony/http-kernel": "<7.2 || >=9.0",
+        "symfony/security-bundle": "<7.2 || >=9.0",
+        "symfony/security-core": "<6.0 || >=9.0",
+        "symfony/twig-bundle": "<7.2 || >=9.0",
+        "symfony/web-profiler-bundle": "<7.2 || >=9.0",
+        "doctrine/doctrine-bundle": "<2.5 || >=4.0",
+        "doctrine/orm": "<2.11 || >=3.0 <3.1 || >=4.0"
     },
     "require-dev": {
         "doctrine/doctrine-bundle": "^3.0",
@@ -47,8 +56,13 @@
         "phpunit/phpunit": "^13.0",
         "symfony/browser-kit": "^8.0",
         "symfony/console": "^8.0",
+        "symfony/css-selector": "^8.0",
         "symfony/framework-bundle": "^8.0",
-        "symfony/security-core": "^8.0"
+        "symfony/security-bundle": "^8.0",
+        "symfony/security-core": "^8.0",
+        "symfony/twig-bundle": "^8.0",
+        "symfony/web-profiler-bundle": "^8.0",
+        "symfony/yaml": "^8.0"
     },
     "scripts": {
         "check": [

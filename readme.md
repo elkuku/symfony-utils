@@ -2,13 +2,15 @@
 
 - **Dev environment scripts** for `bin/`, installed by a Flex recipe (see below).
 - **Maintenance mode**: a static 503 page during deploys or on demand, with an IP allowlist (see below).
+- **A bundle** (see below) with a `/system/info/` endpoint for monitoring, optional About and deploy log pages for admins,
+  the deployed commit for templates (`git_commit()`) and a Git panel in the profiler toolbar.
 - **`UserAdminBaseCommand`**: an interactive `user-admin` console command. Extend it and implement `getRoles()` and `setRole()`.
   If your user entity has more required fields, override `fillNewUser()` to ask for them when a user is created.
   Needs `symfony/console`, `symfony/security-core`, `doctrine/orm` and `doctrine/doctrine-bundle`.
 - **`ControllerBaseTest`**: a smoke test that requests every route of your controllers and checks the status codes.
   Needs `symfony/framework-bundle` and `symfony/browser-kit`.
 
-The package itself only requires PHP 8.5. The packages the two classes need are suggested, not required,
+The package itself only requires PHP 8.5. The packages the bundle and the two classes need are suggested, not required,
 so a project that only wants the scripts doesn't get Doctrine installed.
 
 ## Dev environment scripts
@@ -181,6 +183,117 @@ Check the result with `git diff` and `git status`; a script removed from the pac
 Before 0.9, `bin/` held complete copies of all scripts. Run the `recipes:install` command above once to get the stubs,
 and delete `bin/functions.sh`, which only the package scripts use now. If a `bin/deploy.pre` only removes `var/cache/prod`,
 delete it too: `bin/deploy` does that itself now.
+
+## Bundle
+
+From 0.10, the Flex recipe registers `Elkuku\SymfonyUtils\ElkukuSymfonyUtilsBundle` in `config/bundles.php`.
+It replaces [elkuku/kuku-sf-system-tools-bundle](https://github.com/elkuku/SFSystemToolsBundle), see
+[Moving from kuku-sf-system-tools-bundle](#moving-from-kuku-sf-system-tools-bundle).
+It also adds `config/packages/elkuku_symfony_utils.yaml` with every option at its default (nothing exposed, admin pages
+off) and `config/routes/elkuku_symfony_utils.yaml`, which imports `/system/info/` and has the admin routes commented out.
+`recipes:install --force --reset` (see [Updating the scripts](#updating-the-scripts)) overwrites these two files too:
+check `git diff` afterwards and bring your settings back, e.g. with `git checkout -p config/`.
+
+### Deployed commit
+
+`git_commit()` in Twig returns the full hash of the commit the project runs, or `null` if it is unknown:
+
+```twig
+{% if git_commit() %}v {{ git_commit()|slice(0, 7) }}{% endif %}
+```
+
+On a server, it is the commit `bin/deploy` wrote to `sha.txt` (set `DEPLOY_GIT_DIR`, see above). Without `sha.txt`,
+e.g. locally, it is read from `.git/` (branch refs, `packed-refs`, a detached `HEAD` and worktrees work).
+In PHP, inject `Elkuku\SymfonyUtils\Git\GitInfo` for `commit()` and `branch()`.
+The function needs `symfony/twig-bundle`.
+
+With `symfony/web-profiler-bundle`, the profiler toolbar gets a Git panel: the branch, the commit and the author, date and
+message of the last commit (read with `git log`, so only where Git is installed).
+
+### System info
+
+```yaml
+# config/routes/elkuku_symfony_utils.yaml
+elkuku_symfony_utils_info:
+  resource: '@ElkukuSymfonyUtilsBundle/config/routes.yaml'
+  prefix: /system/info
+```
+
+`/system/info/` returns the Symfony and PHP versions as JSON, e.g. for the KuKu project checker. They are hidden (`N/A`)
+unless you expose them:
+
+```yaml
+# config/packages/elkuku_symfony_utils.yaml
+elkuku_symfony_utils:
+  expose_sf_version: true
+  expose_php_version: true
+  expose_db_version: true    # adds db_platform and db_version, needs Doctrine DBAL
+  expose_last_deploy: true   # adds last_deploy, read from admin.deploy_log
+```
+
+The endpoint is public, so only expose what you are fine with anyone seeing. With everything exposed:
+
+```json
+{
+  "sf_version": "8.2.0",
+  "php_version": "8.5.13",
+  "db_platform": "mariadb",
+  "db_version": "12.3.4-MariaDB-deb12",
+  "last_deploy": {"at": "2026-11-23T15:45:02+00:00", "status": "ok"}
+}
+```
+
+`db_platform` is one of `mariadb`, `mysql`, `postgresql`, `sqlite`, `sqlserver` or `oracle`, and `db_version` is what the
+server reports. Both are `null` if the database can't be reached. `last_deploy` is the newest run of the deploy log:
+`at` is its start (`null` if its date line can't be read) and `status` is `ok`, `errors` or `unfinished`; it is `null`
+without a deploy log. The keys are left out when not exposed.
+
+### About and deploy log pages
+
+- **About**: cards with the Symfony version and its maintenance dates, PHP settings and extensions, the database
+  (platform, server version and whether the configured `serverVersion` matches it, if Doctrine DBAL is installed) and the
+  server (host, OS, web server, free disk space, load). Values that need attention are flagged. The output of the `about`
+  console command is below, folded.
+- **Deploy log**: the runs of `bin/deploy` from its log file. A calendar marks the days with runs in the color of their
+  status (deployed, finished with errors, did not finish); next to it are the details of one run, the newest by default:
+  when it ran, the other runs of that day, and its output split into the deploy steps, with `[OK]` lines in green and
+  errors in red.
+
+They need `symfony/twig-bundle` and `symfony/security-bundle` (and `symfony/console` for the About page).
+Enable them in the bundle configuration; all settings are optional:
+
+```yaml
+elkuku_symfony_utils:
+  admin:
+    role: ROLE_ADMIN                                      # who may see the pages
+    base_template: base.html.twig                         # needs a "title" and a "body" block
+    deploy_log: '%kernel.project_dir%/var/log/deploy.log' # where bin/deploy writes its log
+```
+
+Import the routes with the prefix you want:
+
+```yaml
+elkuku_symfony_utils_admin:
+  resource: '@ElkukuSymfonyUtilsBundle/config/routes/admin.yaml'
+  prefix: /system
+```
+
+This gives `/system/about` (route `kuku_sf_system_about`) and `/system/logview` (route `kuku_sf_system_logview`).
+The pages use Bootstrap 5.3 markup and work in light and dark mode; the deploy log only uses links, no JavaScript.
+It takes the query parameters `run` (the run's position in the log, oldest first) and `month` (`Y-m`).
+
+The log is read as runs: a run starts with a line beginning with `>>>===`, followed by a line with the date, and ends
+with a line beginning with `<<<===`, as `bin/deploy` writes it. A run without its end line is shown as "did not finish",
+and output outside any run is shown on its own.
+
+### Moving from kuku-sf-system-tools-bundle
+
+1. `composer remove elkuku/kuku-sf-system-tools-bundle` and update this package to `^0.10`.
+2. Run `composer recipes:install elkuku/symfony-utils --force --reset`, which registers the new bundle and adds its
+   config files. Remove `KuKu\SFSystemToolsBundle\KuKuSFSystemToolsBundle` from `config/bundles.php` if it is still there.
+3. Move your settings from the old `kuku_sf_system_tools` config into `config/packages/elkuku_symfony_utils.yaml` and your
+   route imports into `config/routes/elkuku_symfony_utils.yaml`, then delete the old files. The options and the route
+   names stay the same.
 
 ## Development
 
