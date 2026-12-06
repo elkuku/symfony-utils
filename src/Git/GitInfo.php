@@ -9,7 +9,8 @@ namespace Elkuku\SymfonyUtils\Git;
  *
  * On a server, bin/deploy writes the deployed commit to sha.txt (see DEPLOY_GIT_DIR): its hash
  * on the first line, then its author, date and subject. Without that file, e.g. locally, the
- * commit and the branch are read from the files in .git/, the details with "git log".
+ * commit and the branch are read from the files in .git/, the details with "git log". Like Git, it looks for .git
+ * in the project folder and then in its parents, e.g. for a Symfony app in a subfolder of the repository.
  */
 class GitInfo
 {
@@ -25,6 +26,9 @@ class GitInfo
 
     /** @var array{author: string, date: string, subject: string}|false|null false: not read yet */
     private array|false|null $details = false;
+
+    /** @var string|false|null false: not looked for yet */
+    private string|false|null $gitDir = false;
 
     public function __construct(private readonly string $projectDir)
     {
@@ -72,7 +76,7 @@ class GitInfo
         }
 
         $commit = $this->commit();
-        if (null === $commit || (!\is_dir($this->projectDir.'/.git') && !\is_file($this->projectDir.'/.git'))) {
+        if (null === $commit || null === $this->gitDir()) {
             return null;
         }
 
@@ -137,23 +141,46 @@ class GitInfo
     }
 
     /**
-     * The .git folder, or the one a .git file points to (a worktree or submodule).
+     * The .git folder of the project folder or the nearest parent with one, or the folder a .git file
+     * points to (a worktree or submodule).
      */
     private function gitDir(): ?string
     {
-        $git = $this->projectDir.'/.git';
-        if (\is_dir($git)) {
-            return $git;
+        if (false === $this->gitDir) {
+            $this->gitDir = $this->findGitDir();
         }
 
-        $pointer = $this->readFile($git);
-        if (null === $pointer || !\str_starts_with($pointer, 'gitdir: ')) {
-            return null;
+        return $this->gitDir;
+    }
+
+    private function findGitDir(): ?string
+    {
+        $dir = $this->projectDir;
+
+        while (true) {
+            $git = $dir.'/.git';
+            if (\is_dir($git)) {
+                return $git;
+            }
+
+            if (\is_file($git)) {
+                $pointer = $this->readFile($git);
+                if (null === $pointer || !\str_starts_with($pointer, 'gitdir: ')) {
+                    return null;
+                }
+
+                $target = \substr($pointer, 8);
+
+                return \str_starts_with($target, '/') ? $target : $dir.'/'.$target;
+            }
+
+            $parent = \dirname($dir);
+            if ($parent === $dir || '' === $parent || '.' === $parent) {
+                return null;
+            }
+
+            $dir = $parent;
         }
-
-        $dir = \substr($pointer, 8);
-
-        return \str_starts_with($dir, '/') ? $dir : $this->projectDir.'/'.$dir;
     }
 
     /**

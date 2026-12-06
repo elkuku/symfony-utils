@@ -122,6 +122,53 @@ class GitInfoTest extends TestCase
         self::assertSame('wt', $gitInfo->branch());
     }
 
+    public function testFindsGitInAParentFolder(): void
+    {
+        $this->dumpFile('.git/HEAD', "ref: refs/heads/master\n");
+        $this->dumpFile('.git/refs/heads/master', self::SHA."\n");
+        $this->dumpFile('web/public/index.php', '');
+
+        $gitInfo = new GitInfo($this->dir.'/web');
+
+        self::assertSame(self::SHA, $gitInfo->commit());
+        self::assertSame('master', $gitInfo->branch());
+    }
+
+    public function testShaTxtInTheProjectFolderWinsOverGitInAParentFolder(): void
+    {
+        $this->dumpFile('.git/HEAD', "ref: refs/heads/master\n");
+        $this->dumpFile('.git/refs/heads/master', self::OTHER_SHA."\n");
+        $this->dumpFile('web/sha.txt', self::SHA."\n");
+
+        self::assertSame(self::SHA, new GitInfo($this->dir.'/web')->commit());
+    }
+
+    public function testWorktreeInAParentFolder(): void
+    {
+        $this->dumpFile('wt/.git', "gitdir: ../main/.git/worktrees/wt\n");
+        $this->dumpFile('main/.git/worktrees/wt/HEAD', "ref: refs/heads/wt\n");
+        $this->dumpFile('main/.git/worktrees/wt/commondir', "../..\n");
+        $this->dumpFile('main/.git/refs/heads/wt', self::SHA."\n");
+        $this->dumpFile('wt/web/public/index.php', '');
+
+        $gitInfo = new GitInfo($this->dir.'/wt/web');
+
+        self::assertSame(self::SHA, $gitInfo->commit());
+        self::assertSame('wt', $gitInfo->branch());
+    }
+
+    public function testCommitDetailsFromGitLogInASubfolder(): void
+    {
+        // The src/ folder of this package's checkout: .git is one folder up.
+        $details = new GitInfo(\dirname(__DIR__, 2).'/src')->commitDetails();
+
+        if (null === $details) {
+            self::markTestSkipped('Git or the repository of this package is not available.');
+        }
+
+        self::assertNotSame('', $details['subject']);
+    }
+
     public function testNothingKnownWithoutShaTxtAndGit(): void
     {
         $gitInfo = new GitInfo($this->dir);

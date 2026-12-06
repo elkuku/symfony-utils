@@ -212,7 +212,8 @@ check `git diff` afterwards and bring your settings back, e.g. with `git checkou
 ```
 
 On a server, it is the commit `bin/deploy` wrote to `sha.txt` (set `DEPLOY_GIT_DIR`, see above). Without `sha.txt`,
-e.g. locally, it is read from `.git/` (branch refs, `packed-refs`, a detached `HEAD` and worktrees work), and the
+e.g. locally, it is read from `.git/` of the project folder or, like Git does, of its nearest parent folder with one
+(for an app in a subfolder of the repository; branch refs, `packed-refs`, a detached `HEAD` and worktrees work), and the
 details with `git log` (only where Git is installed). A `sha.txt` written before 0.10.1 holds only the hash: the details
 come with the next deploy after the update, as the deploy runs the script of the previous version.
 In PHP, inject `Elkuku\SymfonyUtils\Git\GitInfo` for `commit()`, `commitDetails()` and `branch()`.
